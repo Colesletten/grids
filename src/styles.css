@@ -666,3 +666,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outli
   .rise, .shake, .sl-target, .sort-fb { animation: none; }
   * { transition-duration: 0.01ms !important; }
 }
+
+/* ---------- the way out, if a page fails ---------- */
+.guard { display: flex; flex-direction: column; gap: var(--u); padding: calc(var(--m) * 2) var(--m); }
+.guard .btn { align-self: flex-start; }
