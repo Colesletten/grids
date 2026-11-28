@@ -8,6 +8,23 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="description" content="A workbook for practising the principles of The Vignelli Canon." />
     <title>The Canon: A Workbook</title>
+    <script>
+      /* After a new deploy, a phone may still hold the old page, which points at files
+         that no longer exist. If a script or stylesheet fails to load, fetch a fresh copy once. */
+      window.addEventListener(
+        'error',
+        function (e) {
+          var t = e.target;
+          if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+          try {
+            if (sessionStorage.getItem('canon.reloaded')) return;
+            sessionStorage.setItem('canon.reloaded', '1');
+          } catch (err) {}
+          location.replace(location.pathname + '?v=' + Date.now() + location.hash);
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
     <div id="root"></div>
