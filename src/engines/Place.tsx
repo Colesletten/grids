@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { buzz } from '../store';
 import { motion } from 'motion/react';
 import { Btn, Task, Why, useSize, useStage } from '../Stage';
 
@@ -11,7 +12,10 @@ export type Piece = {
   node?: ReactNode;
   start?: Pos;
 };
-export type Judgment = { score: number; note?: string; wrong?: string[] };
+export type Judgment = { score: number; note?: string; wrong?: string[]; misses?: string[] };
+
+/* Hints by tier: Study shows where a piece will land; Practice does not;
+   Master also fades the module lines and stops snapping, so placement is by eye. */
 
 /* Placement: pieces dragged onto a grid of columns and modules. */
 export function Place({
@@ -37,7 +41,10 @@ export function Place({
   hint: string;
   extras?: ReactNode;
 }) {
-  const { finish, done } = useStage();
+  const { finish, done, d } = useStage();
+  const exact = snap; // the plate is judged on whole modules
+  snap = snap && d < 2;
+  const lastCell = useRef('');
   const [ref, size] = useSize<HTMLDivElement>();
   const [pos, setPos] = useState<Record<string, Pos | null>>(() =>
     Object.fromEntries(pieces.map((p) => [p.id, p.start ?? null])),
@@ -114,9 +121,19 @@ export function Place({
   };
 
   const check = () => {
-    const j = judge(pos, mw + gg);
+    // Without snapping, a piece within a fifth of a module counts as placed.
+    const near = (n: number) => (Math.abs(n - Math.round(n)) <= 0.2 ? Math.round(n) : n);
+    const judged = exact && !snap
+      ? Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, p && { x: near(p.x), y: near(p.y) }]))
+      : pos;
+    const j = judge(judged, mw + gg);
+    buzz(j.score === 100 ? 12 : [30, 40, 30]);
     setWrong(j.wrong ?? []);
-    finish(j.score, j.note);
+    finish(
+      j.score,
+      undefined,
+      j.misses ? j.misses.map((text) => ({ text })) : j.note ? [{ text: j.note }] : (j.wrong ?? []).map((id) => ({ text: `${pieces.find((p) => p.id === id)?.label} is out of place.` })),
+    );
     if (j.score < 100) {
       window.setTimeout(() => {
         setPos(solution);
@@ -129,6 +146,12 @@ export function Place({
     if (!drag || !snap) return null;
     const p = pieces.find((q) => q.id === drag.id)!;
     const c = toCell(p, drag.x, drag.y);
+    const key = c ? `${c.x},${c.y}` : 'tray';
+    if (key !== lastCell.current) {
+      lastCell.current = key;
+      buzz(4);
+    }
+    if (d > 0) return null;
     return c && { x: cellX(c.x), y: cellY(c.y), w: pw(p), h: ph(p) };
   })();
 
@@ -136,7 +159,7 @@ export function Place({
     <Task
       instruction={instruction}
       foot={
-        <Why text={hint}>
+        <Why text={<span className="m">{hint}</span>}>
           <Btn onClick={check}>Check</Btn>
         </Why>
       }
@@ -144,7 +167,7 @@ export function Place({
       <div className="place" ref={ref}>
         {size.w > 0 && (
           <>
-            <div className="board" style={{ left: bx, top: by, width: bw, height: bh }}>
+            <div className={`board ${d === 2 && exact ? 'faint' : ''}`} style={{ left: bx, top: by, width: bw, height: bh }}>
               {Array.from({ length: cols * rows }, (_, k) => (
                 <span
                   key={k}

@@ -1,8 +1,11 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Fit, Task, useStage } from '../Stage';
+import { buzz } from '../store';
+import { Fit, Task, shuffle, useCountdown, useDraft, useStage } from '../Stage';
 
 export type SortItem = { node: ReactNode; bin: number; note: string };
+
+const CLOCK = [null, 4.5, 2.6]; // seconds per card, by tier
 
 /* Sifting: one card at a time, sent to the side where it belongs. */
 export function Sort({
@@ -16,30 +19,55 @@ export function Sort({
   instruction: string;
   r?: number;
 }) {
-  const { finish, done } = useStage();
-  const [i, setI] = useState(0);
+  const { finish, done, d } = useStage();
+  const [st, setSt] = useDraft('sort', () => ({
+    i: 0,
+    right: 0,
+    order: d ? shuffle(items.map((_, k) => k)) : items.map((_, k) => k),
+    missed: [] as number[],
+  }));
   const [fb, setFb] = useState<{ ok: boolean; text: string } | null>(null);
   const [dir, setDir] = useState(0);
-  const right = useRef(0);
+  const cur = st.i < items.length ? items[st.order[st.i]] : null;
 
   const send = (b: number) => {
-    if (i >= items.length) return;
-    const it = items[i];
-    const ok = it.bin === b;
-    if (ok) right.current++;
-    setFb({ ok, text: `${ok ? 'Yes.' : `No: ${bins[it.bin].toLowerCase()}.`} ${it.note}` });
-    setDir(b - (bins.length - 1) / 2);
-    const n = i + 1;
-    setI(n);
-    if (n === items.length) {
-      window.setTimeout(() => finish(Math.round((100 * right.current) / items.length)), 450);
+    if (!cur || done) return;
+    const ok = cur.bin === b;
+    buzz(ok ? 10 : [30, 40, 30]);
+    setFb({
+      ok,
+      text: `${b < 0 ? 'Time.' : ok ? 'Yes.' : `No: ${bins[cur.bin].toLowerCase()}.`} ${cur.note}`,
+    });
+    setDir(b < 0 ? 0 : b - (bins.length - 1) / 2);
+    const next = {
+      ...st,
+      i: st.i + 1,
+      right: st.right + (ok ? 1 : 0),
+      missed: ok ? st.missed : [...st.missed, st.order[st.i]],
+    };
+    setSt(next);
+    if (next.i === items.length) {
+      window.setTimeout(
+        () =>
+          finish(
+            Math.round((100 * next.right) / items.length),
+            undefined,
+            next.missed.map((k) => ({
+              node: items[k].node,
+              r,
+              text: `${bins[items[k].bin]}. ${items[k].note}`,
+            })),
+          ),
+        500,
+      );
     }
   };
+  const time = useCountdown(cur && !done ? CLOCK[d] : null, st.i, () => send(-1));
 
   const foot = (
     <div className="sort-foot">
-      <p className={`s sort-fb ${fb && !fb.ok ? 'no' : ''}`} key={i}>
-        {fb ? fb.text : 'Decide quickly. The first judgment is usually the trained one.'}
+      <p className={`s sort-fb ${fb && !fb.ok ? 'no' : ''}`} key={st.i}>
+        {fb ? fb.text : <span className="m hint">{d ? 'Decide before the line runs out.' : 'Decide quickly. The first judgment is usually the trained one.'}</span>}
       </p>
       <div className="bins" style={{ gridTemplateColumns: `repeat(${bins.length}, 1fr)` }}>
         {bins.map((b, k) => (
@@ -54,20 +82,23 @@ export function Sort({
   return (
     <Task
       instruction={instruction}
-      count={`${Math.min(i + 1, items.length)} / ${items.length}`}
+      count={`${Math.min(st.i + 1, items.length)} / ${items.length}`}
       foot={foot}
+      time={time}
+      collapse
     >
       <AnimatePresence custom={dir} initial={false}>
-        {i < items.length ? (
+        {cur && (
           <motion.div
-            key={i}
+            key={st.i}
             className="sort-card"
             custom={dir}
             variants={{
               in: { opacity: 0, scale: 0.94 },
               on: { opacity: 1, scale: 1, transition: { duration: 0.3, delay: 0.08 } },
-              out: (d: number) => ({
-                x: `${d * 130}%`,
+              out: (dd: number) => ({
+                x: `${dd * 130}%`,
+                y: dd === 0 ? '30%' : 0,
                 opacity: 0,
                 transition: { duration: 0.36, ease: [0.5, 0, 0.8, 0.4] as const },
               }),
@@ -77,20 +108,8 @@ export function Sort({
             exit="out"
           >
             <Fit r={r} className="card">
-              {items[i].node}
+              {cur.node}
             </Fit>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="end"
-            className="sort-end"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1, transition: { delay: 0.3 } }}
-          >
-            <span className="d">
-              {right.current} / {items.length}
-            </span>
-            {done && <span className="b">sifted correctly</span>}
           </motion.div>
         )}
       </AnimatePresence>

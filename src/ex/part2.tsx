@@ -1,5 +1,6 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Btn, Fit, Slider, Steps, Task, Why, useStage } from '../Stage';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Btn, Fit, Slider, Steps, Task, Why, shuffle, useCountdown, useStage, type Miss } from '../Stage';
+import { buzz } from '../store';
 import { Choose } from '../engines/Choose';
 import { Sort } from '../engines/Sort';
 import { Dial } from '../engines/Dial';
@@ -9,7 +10,8 @@ import { Place, type Pos } from '../engines/Place';
 /* ---------- 13 Paper Sizes ---------- */
 
 function Halve() {
-  const { finish } = useStage();
+  const { finish, d } = useStage();
+  const goal = 4 + d; // A4, then A5, then A6
   const [n, setN] = useState(0);
   const [stopped, setStopped] = useState(false);
   // Each halving keeps the lower or the left half, turning as the A series does.
@@ -18,21 +20,21 @@ function Halve() {
     const p = rects[k];
     rects.push(k % 2 === 0 ? { x: p.x, y: p.y + p.h / 2, w: p.w, h: p.h / 2 } : { x: p.x, y: p.y, w: p.w / 2, h: p.h });
   }
-  const ok = n === 4;
+  const ok = n === goal;
   return (
     <Task
-      instruction="This sheet is A0. Halve it until you hold an A4."
+      instruction={`This sheet is A0. Halve it until you hold an A${goal}.`}
       count="1 / 3"
       foot={
         stopped ? (
-          <Why text={`${ok ? 'Yes.' : `No: this is A${n}.`} A0 halved four times is A4, one sixteenth of the sheet, and every half keeps the proportion of the whole.`}>
-            <Btn onClick={() => finish(Math.max(0, 100 - 40 * Math.abs(n - 4)))}>Next</Btn>
+          <Why text={`${ok ? 'Yes.' : `No: this is A${n}.`} Each halving adds one to the number: A0 halved ${goal} times is A${goal}, and every half keeps the proportion of the whole.`} tone={ok ? undefined : 'no'}>
+            <Btn onClick={() => finish(Math.max(0, 100 - 50 * Math.abs(n - goal)), undefined, ok ? [] : [{ text: `You stopped at A${n}. Each halving adds one to the A number, so A${goal} takes ${goal} cuts.` }])}>Next</Btn>
           </Why>
         ) : (
           <div className="why">
-            <p className="s hint">Each cut halves the longer side.</p>
+            <p className="m hint">{d ? 'Count for yourself.' : 'Each cut halves the longer side.'}</p>
             <div className="why-btns">
-              <Btn kind="plain" onClick={() => setStopped(true)}>This is A4</Btn>
+              <Btn kind="plain" onClick={() => setStopped(true)}>{`This is A${goal}`}</Btn>
               <Btn onClick={() => setN(Math.min(n + 1, 8))}>Halve</Btn>
             </div>
           </div>
@@ -46,7 +48,7 @@ function Halve() {
             className={`paper-r rise ${k === n ? 'now' : ''}`}
             style={{ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` }}
           >
-            {(stopped || k === 0) && <b>A{k}</b>}
+            {(stopped || (k === 0 && d < 2)) && <b>A{k}</b>}
           </div>
         ))}
       </Fit>
@@ -189,7 +191,7 @@ export function Letterhead() {
         return {
           score: Math.round((100 * (5 - wrong.length)) / 5),
           wrong,
-          note: wrong.length ? names[wrong[0]] : '',
+          misses: wrong.map((id) => names[id]),
         };
       }}
     />
@@ -265,12 +267,12 @@ export function Typefaces() {
         { node: <Face name="Wedding Script" style={{ fontFamily: 'cursive', fontStyle: 'italic' }} />, bin: 0, note: 'Type as self-expression, not as organisation.' },
         { node: <Face name="Helvetica" year="1957" style={{ fontFamily: 'var(--sans)', fontWeight: 700 }} />, bin: 1, note: keep },
         { node: <Face name="Stretch Wide" style={{ fontFamily: 'var(--sans)', fontWeight: 700, transform: 'scaleX(1.7)', transformOrigin: 'left' }} />, bin: 0, note: 'A deformation, not a typeface.' },
-        { node: <Face name="Bodoni" year="1788" style={{ fontFamily: 'var(--serif)' }} />, bin: 1, note: keep },
+        { node: <Face name="Bodoni" year="1788" style={{ fontFamily: 'var(--display)' }} />, bin: 1, note: keep },
         { node: <Face name="Shadow Outline" style={{ fontFamily: 'var(--sans)', fontWeight: 700, color: '#fff', WebkitTextStroke: '0.25cqw #000', textShadow: '1cqw 1cqw 0 #000' }} />, bin: 0, note: 'Decoration applied to letters adds no information.' },
         { node: <Face name="Futura" year="1930" style={{ fontFamily: 'Futura, Jost, sans-serif', fontWeight: 500 }} />, bin: 1, note: keep },
         { node: <Face name="Barking Dog" style={{ fontFamily: 'fantasy', letterSpacing: '.08em', transform: 'skewX(-18deg)' }} />, bin: 0, note: 'When you write dog, the type should not bark.' },
         { node: <Face name="Century Expanded" year="1900" style={{ fontFamily: '"Old Standard TT", serif' }} />, bin: 1, note: keep },
-        { node: <Face name="Squeeze Tall" style={{ fontFamily: 'var(--serif)', transform: 'scaleX(.45)', transformOrigin: 'left' }} />, bin: 0, note: 'Condensing by force is type deformation.' },
+        { node: <Face name="Squeeze Tall" style={{ fontFamily: 'var(--display)', transform: 'scaleX(.45)', transformOrigin: 'left' }} />, bin: 0, note: 'Condensing by force is type deformation.' },
         { node: <Face name="Times Roman" year="1931" style={{ fontFamily: 'Tinos, "Times New Roman", serif' }} />, bin: 1, note: keep },
         { node: <Face name="RaNsOm NoTe" style={{ fontFamily: 'monospace', fontVariant: 'small-caps', letterSpacing: '-.06em' }} />, bin: 0, note: 'Made for novelty, and already tired.' },
       ]}
@@ -344,7 +346,16 @@ function sizeRound(col: number, world: number, size: [number, number], lead: [nu
     ],
     render: ({ s, l }: Record<string, number>) => (
       <div className="sp ts">
-        <div className="ts-col" style={{ width: `${(col * 100) / world}%`, fontSize: `${s * pt}cqw`, lineHeight: `${(s + l) * pt}cqw` }}>
+        <div
+          className="ts-col"
+          style={{
+            width: `${(col * 100) / world}%`,
+            fontSize: `${s * pt}cqw`,
+            lineHeight: `${(s + l) * pt}cqw`,
+            // The column ends on a whole line, as a printed column does.
+            height: `${Math.max(1, Math.floor(62 / ((s + l) * pt))) * (s + l) * pt}cqw`,
+          }}
+        >
           {SAMPLE.repeat(3)}
         </div>
         <span className="ts-cap" style={{ width: `${(col * 100) / world}%` }}>{col} mm</span>
@@ -375,16 +386,28 @@ const FORM: { t: string; head?: boolean }[] = [
 type W = 'm' | 'h' | 'l';
 
 export function Rulers() {
-  const { finish, done } = useStage();
+  const { finish, done, d } = useStage();
   const [w, setW] = useState<W[]>(FORM.map(() => 'm'));
   const [hang, setHang] = useState(false);
-  const cycle = (k: number) => !done && setW(w.map((x, j) => (j !== k ? x : x === 'h' ? 'l' : 'h')));
+  const cycle = (k: number) => {
+    if (done) return;
+    buzz(6);
+    setW(w.map((x, j) => (j !== k ? x : x === 'h' ? 'l' : 'h')));
+  };
   const check = () => {
-    const ok = FORM.filter((f, k) => w[k] === (f.head ? 'h' : 'l')).length;
-    finish(
-      Math.round((100 * (ok + (hang ? 2 : 0))) / (FORM.length + 2)),
-      !hang ? 'The type was left sitting on the rule below.' : ok < FORM.length ? 'Heavy rules belong to the major parts only.' : '',
-    );
+    const bad = FORM.filter((f, k) => w[k] !== (f.head ? 'h' : 'l'));
+    const ok = FORM.length - bad.length;
+    const misses: Miss[] = [
+      ...(!hang ? [{ text: 'Type hangs from the rule above it, set close beneath, never sitting on the rule below.' }] : []),
+      ...bad.map((f) => ({
+        text: f.head
+          ? `${f.t} opens a major part: its rule is the heavy 2 point.`
+          : `${f.t} is an item within a part: its rule is the light ½ point.`,
+      })),
+    ];
+    // Master marks the whole form: one wrong rule and it does not pass.
+    const raw = (100 * (ok + (hang ? 2 : 0))) / (FORM.length + 2);
+    finish(Math.round(d === 2 && misses.length ? Math.min(raw, 70) : raw), undefined, misses);
     window.setTimeout(() => {
       setW(FORM.map((f) => (f.head ? 'h' : 'l')));
       setHang(true);
@@ -399,7 +422,7 @@ export function Rulers() {
             <button className={!hang ? 'on' : ''} onClick={() => !done && setHang(false)}>Type sits on the rule</button>
             <button className={hang ? 'on' : ''} onClick={() => !done && setHang(true)}>Type hangs from the rule</button>
           </div>
-          <Why text="Each tap changes a rule between 2 point and ½ point.">
+          <Why text={<span className="m">Each tap changes a rule between 2 point and ½ point.</span>}>
             <Btn onClick={check}>Check</Btn>
           </Why>
         </div>
@@ -407,7 +430,7 @@ export function Rulers() {
     >
       <Fit r={0.8} className="sheet form">
         {FORM.map((f, k) => (
-          <button key={k} className={`form-row ${w[k]} ${hang ? 'hang' : ''} ${f.head ? 'head' : ''}`} onClick={() => cycle(k)}>
+          <button key={k} className={`form-row ${w[k]} ${hang ? 'hang' : ''} ${f.head && d === 0 ? 'head' : ''}`} onClick={() => cycle(k)}>
             <span>{f.t}</span>
           </button>
         ))}
@@ -428,25 +451,32 @@ const CT: { id: string; node: ReactNode; cls: string }[] = [
 ];
 
 export function Contrast() {
-  const { finish, done } = useStage();
+  const { finish, done, d } = useStage();
+  const need = [2, 4, 5][d]; // how many times larger the headline must be
   const [s, setS] = useState<Record<string, number>>({ head: 2, sub: 1, body: 0, cap: 1, folio: 2 });
-  const tap = (id: string) => !done && setS({ ...s, [id]: (s[id] + 1) % SIZES.length });
+  const tap = (id: string) => {
+    if (done) return;
+    buzz(6);
+    setS({ ...s, [id]: (s[id] + 1) % SIZES.length });
+  };
   const check = () => {
     const distinct = new Set(Object.values(s)).size;
     const others = Math.max(s.sub, s.body, s.cap, s.folio);
     const ratio = s.head > others ? SIZES[s.head] / SIZES[others] : 0;
-    const score = (distinct <= 2 ? 60 : distinct === 3 ? 25 : 0) + (ratio >= 4 ? 40 : ratio >= 2 ? 15 : 0);
-    finish(
-      score,
-      distinct > 2 ? `${distinct} sizes on one page.` : ratio < 4 ? 'The headline needs far more contrast with the text.' : '',
-    );
+    const sizesOk = distinct <= 2;
+    const score = (sizesOk ? 60 : distinct === 3 && d === 0 ? 25 : 0) + (ratio >= need ? 40 : ratio >= need / 2 && d === 0 ? 15 : 0);
+    const misses: Miss[] = [
+      ...(!sizesOk ? [{ text: `${distinct} sizes on one page. Keep to two: one for the headline, one for everything else, with bold for the subhead.` }] : []),
+      ...(ratio < need ? [{ text: `The headline is ${ratio ? ratio.toFixed(1) : 'not'} times the text. At this tier it should be at least ${need} times.` }] : []),
+    ];
+    finish(score, undefined, misses);
     window.setTimeout(() => setS({ head: 3, sub: 0, body: 0, cap: 0, folio: 0 }), 900);
   };
   return (
     <Task
       instruction="Tap any line to change its size. Compose the page."
       foot={
-        <Why text="Four sizes are available. You do not have to use them all.">
+        <Why text={<span className="m">Four sizes are available. You do not have to use them all.</span>}>
           <Btn onClick={check}>Check</Btn>
         </Why>
       }
@@ -514,11 +544,14 @@ const TEX_Q: [string, number, string][] = [
 ];
 
 export function Texture() {
-  const { finish, done } = useStage();
+  const { finish, done, d } = useStage();
   const [L, setL] = useState(30);
   const [i, setI] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
   const [right, setRight] = useState(0);
+  const [missed, setMissed] = useState<Miss[]>([]);
+  // From Practice on the finishes lose their names and change places each round.
+  const order = useMemo(() => (d ? shuffle([0, 1, 2]) : [0, 1, 2]), [i, d]);
   const [q, ans, why] = TEX_Q[i];
   const last = i === TEX_Q.length - 1;
   const x = 18 + L * 0.64;
@@ -530,10 +563,13 @@ export function Texture() {
   const choose = (k: number) => {
     if (pick !== null || done) return;
     setPick(k);
+    buzz(k === ans ? 12 : [30, 40, 30]);
     if (k === ans) setRight(right + 1);
+    else setMissed([...missed, { text: `${q} ${FINISH[ans]}. ${why}` }]);
   };
+  const time = useCountdown(d === 2 && pick === null && !done ? 8 : null, i, () => choose(-1));
   const next = () => {
-    if (last) return finish(Math.round((100 * right) / TEX_Q.length));
+    if (last) return finish(Math.round((100 * right) / TEX_Q.length), undefined, missed);
     setI(i + 1);
     setPick(null);
   };
@@ -541,13 +577,14 @@ export function Texture() {
     <Task
       instruction={q}
       count={`${i + 1} / ${TEX_Q.length}`}
+      time={time}
       foot={
         <div className="dial-foot">
           <Slider label="Move the light" min={0} max={100} value={L} onChange={setL} />
           {pick === null ? (
-            <p className="s hint">Three finishes of one form. Tap your answer.</p>
+            <p className="m hint">{d ? 'Move the light to read the surfaces, then tap.' : 'Three finishes of one form. Tap your answer.'}</p>
           ) : (
-            <Why text={(pick === ans ? 'Yes. ' : 'No. ') + why}>
+            <Why text={(pick < 0 ? 'Time. ' : pick === ans ? 'Yes. ' : 'No. ') + why} tone={pick === ans ? undefined : 'no'}>
               <Btn onClick={next}>{last ? 'Finish' : 'Next'}</Btn>
             </Why>
           )}
@@ -555,14 +592,14 @@ export function Texture() {
       }
     >
       <div className="tex">
-        {FINISH.map((name, k) => (
+        {order.map((k) => (
           <button
-            key={name}
+            key={FINISH[k]}
             className={`opt ${pick === null ? '' : k === ans ? 'right' : k === pick ? 'wrong' : 'dim'}`}
             onClick={() => choose(k)}
           >
             <span className="tex-ball" style={{ background: bg[k] }} />
-            <span className="b">{name}</span>
+            <span className="m">{d === 0 || pick !== null ? FINISH[k] : ''}</span>
           </button>
         ))}
       </div>
@@ -583,10 +620,17 @@ const INKS = [
   { id: 'yellow', hex: '#ffd400', fam: 'yellow' },
   { id: 'pale red', hex: '#f6a58f', fam: 'red' },
   { id: 'pale blue', hex: '#6f9fd8', fam: 'blue' },
-];
+  // Practice adds near neighbours; Master adds more and asks for the primaries.
+  { id: 'orange', hex: '#f5821f', fam: 'red', from: 1 },
+  { id: 'navy', hex: '#1b2f6e', fam: 'blue', from: 1 },
+  { id: 'lemon', hex: '#f3e76b', fam: 'yellow', from: 2 },
+  { id: 'grey', hex: '#8e8e8e', fam: 'grey', from: 2 },
+] as { id: string; hex: string; fam: string; from?: number }[];
+const PRIMARY = ['red', 'blue', 'yellow'];
 
 export function Color() {
-  const { finish, done } = useStage();
+  const { finish, done, d } = useStage();
+  const inks = INKS.map((c, k) => ({ ...c, k })).filter((c) => (c.from ?? 0) <= d);
   const [ink, setInk] = useState(0);
   const [paint, setPaint] = useState<Record<string, number>>({});
   const segs = Object.entries(LINES).flatMap(([n, pts]) =>
@@ -600,14 +644,15 @@ export function Color() {
     const consistent = lineInk.filter((x) => x >= 0).length;
     const fams = lineInk.filter((x) => x >= 0).map((x) => INKS[x].fam);
     const distinct = consistent === 3 && new Set(fams).size === 3;
-    finish(
-      consistent * 20 + (distinct ? 40 : 0),
-      consistent < 3
-        ? 'A line that changes colour on the way has lost its name.'
-        : !distinct
-          ? 'Two lines could be mistaken for one another.'
-          : '',
-    );
+    const primary = lineInk.every((x) => x >= 0 && PRIMARY.includes(INKS[x].id));
+    const misses: Miss[] = [
+      ...(consistent < 3 ? [{ text: 'A line that changes colour on the way has lost its name. One line, one colour, end to end.' }] : []),
+      ...(consistent === 3 && !distinct ? [{ text: 'Two lines are in the same family of colour and could be mistaken for one another.' }] : []),
+      ...(d === 2 && !primary ? [{ text: 'At Master the lines take the primary palette: red, blue and yellow, as clear as signs.' }] : []),
+    ];
+    const score = d === 2 ? consistent * 20 + (distinct ? 20 : 0) + (primary ? 20 : 0) : consistent * 20 + (distinct ? 40 : 0);
+    buzz(score === 100 ? 12 : [30, 40, 30]);
+    finish(score, undefined, misses);
   };
   return (
     <Task
@@ -615,13 +660,13 @@ export function Color() {
       foot={
         <div className="dial-foot">
           <div className="inks">
-            {INKS.map((c, k) => (
+            {inks.map(({ k, ...c }) => (
               <button key={c.id} aria-label={c.id} className={ink === k ? 'on' : ''} onClick={() => setInk(k)}>
                 <i style={{ background: c.hex }} />
               </button>
             ))}
           </div>
-          <Why text="Choose a colour, then tap each stretch of line.">
+          <Why text={<span className="m">Choose a colour, then tap each stretch of line.</span>}>
             <Btn onClick={check}>Check</Btn>
           </Why>
         </div>
@@ -633,7 +678,7 @@ export function Color() {
             <line key={s.id} x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} className="tr-line" style={{ stroke: paint[s.id] !== undefined ? INKS[paint[s.id]].hex : '#c4c4c4' }} />
           ))}
           {segs.map((s) => (
-            <line key={s.id} x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} className="tr-hit" onClick={() => !done && setPaint({ ...paint, [s.id]: ink })} />
+            <line key={s.id} x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} className="tr-hit" onClick={() => { if (done) return; buzz(5); setPaint({ ...paint, [s.id]: ink }); }} />
           ))}
           {Object.entries(LINES).map(([n, pts]) =>
             pts.map((p, k) => <circle key={`${n}${k}`} cx={p[0]} cy={p[1]} r={k === 0 || k === 3 ? 3.4 : 2.2} className="tr-stop" />),
@@ -652,6 +697,14 @@ export function Color() {
 /* ---------- 25 Layouts ---------- */
 
 export function Layouts() {
+  const { d } = useStage();
+  // From Practice on, the pictures arrive unnamed and in any order: you must judge which is the icon.
+  const [imgs] = useState(() => (d ? shuffle(['icon', 'a', 'b']) : ['icon', 'a', 'b']));
+  const IMG: Record<string, { w: number; h: number; node: ReactNode }> = {
+    icon: { w: 3, h: 3, node: <span className="px icon"><i /></span> },
+    a: { w: 1, h: 1, node: <span className="px weak" /> },
+    b: { w: 1, h: 1, node: <span className="px weak two" /> },
+  };
   const overlap = (a: Pos & { w: number; h: number }, b: Pos & { w: number; h: number }) =>
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const dims: Record<string, [number, number]> = {
@@ -666,9 +719,7 @@ export function Layouts() {
       hint="Sift first, then place. Leave the page room to breathe."
       extras={<span className="gutterline" />}
       pieces={[
-        { id: 'icon', w: 3, h: 3, label: 'Image 1', node: <span className="px icon"><i /></span> },
-        { id: 'a', w: 1, h: 1, label: 'Image 2', node: <span className="px weak" /> },
-        { id: 'b', w: 1, h: 1, label: 'Image 3', node: <span className="px weak two" /> },
+        ...imgs.map((id, k) => ({ id, ...IMG[id], label: d ? 'Image' : `Image ${k + 1}` })),
         { id: 'head', w: 2, h: 1, label: 'Headline', node: <span className="lay-head">Light</span> },
         { id: 't1', w: 1, h: 2, label: 'Text', node: <span className="tx" /> },
         { id: 't2', w: 1, h: 2, label: 'Text', node: <span className="tx" /> },
@@ -687,7 +738,7 @@ export function Layouts() {
           [!!head && !!t1 && !!t2 && head.y < Math.min(t1.y, t2.y) && head.x === Math.min(t1.x, t2.x), 'The headline stands above the text, aligned with its first column.'],
         ];
         const failed = tests.filter((t) => !t[0]);
-        return { score: (5 - failed.length) * 20, note: failed[0]?.[1] ?? '' };
+        return { score: (5 - failed.length) * 20, misses: failed.map((t) => t[1]) };
       }}
     />
   );
@@ -788,7 +839,7 @@ export function Identity() {
                 {SHAPES.map((sh, k) => (
                   <div key={k} className="cover-s" style={{ background: c > 0.5 && k % 2 ? '#ffd400' : '#fff', transform: `rotate(${(R[k] - 0.5) * 10 * c}deg)` }}>
                     <span className="band-s" style={{ top: `${R[k] * 62 * c}%`, height: `${14 + R[k + 1] * 26 * c}%`, background: c > 0.3 && k % 3 === 0 ? '#0057b8' : '#000' }}>
-                      <b style={{ fontFamily: c > 0.6 && k % 2 ? 'var(--serif)' : 'var(--sans)', fontStyle: c > 0.6 && k % 2 ? 'italic' : 'normal', fontSize: `${2.2 + R[k + 2] * 3 * c}cqw` }}>Biblioteca</b>
+                      <b style={{ fontFamily: c > 0.6 && k % 2 ? 'var(--display)' : 'var(--sans)', fontStyle: c > 0.6 && k % 2 ? 'italic' : 'normal', fontSize: `${2.2 + R[k + 2] * 3 * c}cqw` }}>Biblioteca</b>
                     </span>
                     <i className={`shape ${t < 12 ? 'circle' : sh}`} style={{ color: t < 28 ? '#000' : HUES[k], transform: `rotate(${(R[k + 1] - 0.5) * 120 * c}deg) scale(${1 + (R[k + 2] - 0.5) * 1.2 * c})` }} />
                   </div>
