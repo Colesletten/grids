@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
-import { Btn, Fit, Task, Why, shuffle, useStage } from '../Stage';
+import { Btn, Fit, Task, Why, shuffle, useStage, type Miss } from '../Stage';
+import { buzz } from '../store';
 import { Choose } from '../engines/Choose';
 import { Sort } from '../engines/Sort';
 import { Dial } from '../engines/Dial';
@@ -20,24 +21,40 @@ const SEM = [
   { id: 'swash', keep: false },
   { id: 'confetti', keep: false },
   { id: 'ornament', keep: false },
-];
+  // From Practice on, subtler decoration: a shadow of the title, then an empty slogan.
+  { id: 'echo', keep: false, from: 1 },
+  { id: 'tagline', keep: false, from: 2 },
+] as { id: string; keep: boolean; from?: number }[];
+
+const SEM_NAME: Record<string, string> = {
+  title: 'the title', work: 'the programme', strings: 'the four strings', when: 'the date', where: 'the venue',
+  stripes: 'the stripes', burst: 'the starburst', swash: 'the swash', confetti: 'the confetti',
+  ornament: 'the border', echo: 'the shadow behind the title', tagline: 'the slogan',
+};
 
 export function Semantics() {
-  const { finish, done } = useStage();
+  const { finish, done, d } = useStage();
   const [off, setOff] = useState<string[]>([]);
-  const toggle = (id: string) =>
-    !done && setOff(off.includes(id) ? off.filter((x) => x !== id) : [...off, id]);
-  const check = () => {
-    const good = SEM.filter((e) => !e.keep && off.includes(e.id)).length;
-    const bad = SEM.filter((e) => e.keep && off.includes(e.id)).length;
-    const score = Math.max(0, Math.round(((good - bad) / 5) * 100));
-    finish(
-      score,
-      bad ? 'You removed something the reader needs.' : good < 5 ? 'Some decoration survived.' : '',
-    );
-    window.setTimeout(() => setOff(SEM.filter((e) => !e.keep).map((e) => e.id)), 900);
+  const items = SEM.filter((e) => (e.from ?? 0) <= d);
+  const decor = items.filter((e) => !e.keep);
+  const toggle = (id: string) => {
+    if (done) return;
+    buzz(6);
+    setOff(off.includes(id) ? off.filter((x) => x !== id) : [...off, id]);
   };
-  const el = (id: string, children: React.ReactNode) => (
+  const check = () => {
+    const left = decor.filter((e) => !off.includes(e.id));
+    const lost = items.filter((e) => e.keep && off.includes(e.id));
+    const score = Math.max(0, Math.round(((decor.length - left.length - lost.length * 1.5) / decor.length) * 100));
+    const misses: Miss[] = [
+      ...lost.map((e) => ({ text: `You removed ${SEM_NAME[e.id]}. The reader needs it.` })),
+      ...left.map((e) => ({ text: `${SEM_NAME[e.id][0].toUpperCase()}${SEM_NAME[e.id].slice(1)} carries no meaning.` })),
+    ];
+    finish(score, undefined, misses);
+    window.setTimeout(() => setOff(decor.map((e) => e.id)), 900);
+  };
+  const has = (id: string) => items.some((e) => e.id === id);
+  const el = (id: string, children: React.ReactNode) => !has(id) ? null : (
     <button
       className={`sem sem-${id} ${off.includes(id) ? 'off' : ''}`}
       onClick={() => toggle(id)}
@@ -50,7 +67,7 @@ export function Semantics() {
     <Task
       instruction="A poster for a string quartet. Tap away everything that carries no meaning."
       foot={
-        <Why text="Tap an element to remove it, tap its ghost to bring it back.">
+        <Why text={<span className="m">Tap an element to remove it; tap its ghost to bring it back.</span>}>
           <Btn onClick={check}>Done</Btn>
         </Why>
       }
@@ -58,6 +75,7 @@ export function Semantics() {
       <Fit r={0.707} className="sheet">
         {el('stripes', <i />)}
         {el('confetti', <><i /><i /><i /><i /><i /></>)}
+        {el('echo', <>String<br />Quartet</>)}
         {el('title', <>String<br />Quartet</>)}
         {el('work', <>Beethoven, Op. 131</>)}
         {el('strings', <><i /><i /><i /><i /></>)}
@@ -68,6 +86,7 @@ export function Semantics() {
           </svg>,
         )}
         {el('burst', <span>Live!</span>)}
+        {el('tagline', <>An unforgettable evening!</>)}
         {el('when', <>12 March, 20.00</>)}
         {el('where', <>Sala Verdi, Milano</>)}
         {el('ornament', <i />)}
@@ -78,14 +97,25 @@ export function Semantics() {
 
 /* ---------- 02 Syntactics: find the element out of system ---------- */
 
-type El = { c: number; r: number; w: number; h: number; k: 'text' | 'pic' | 'head'; flaw?: CSSProperties };
+type El = { c: number; r: number; w: number; h: number; k: 'text' | 'pic' | 'head'; flaw?: number };
+
+/* Each flaw shrinks with the tier, until only a trained eye catches it. */
+const FLAWS: CSSProperties[][] = [
+  [{ marginTop: '7cqw' }, { marginTop: '3.2cqw' }, { marginTop: '1.5cqw' }],
+  [{ width: '108%' }, { width: '104%' }, { width: '102.4%' }],
+  [
+    { fontFamily: 'var(--display)', fontStyle: 'italic', fontSize: '6.4cqw', fontWeight: 400 },
+    { fontSize: '5.4cqw' },
+    { fontWeight: 400 },
+  ],
+];
 const SYN: { els: El[]; why: string }[] = [
   {
     els: [
       { c: 0, r: 0, w: 4, h: 1, k: 'head' },
       { c: 0, r: 1, w: 1, h: 4, k: 'text' },
       { c: 1, r: 1, w: 1, h: 4, k: 'text' },
-      { c: 2, r: 1, w: 1, h: 4, k: 'text', flaw: { marginTop: '7cqw' } },
+      { c: 2, r: 1, w: 1, h: 4, k: 'text', flaw: 0 },
       { c: 3, r: 1, w: 1, h: 4, k: 'text' },
     ],
     why: 'Three columns hang from one line and the fourth starts lower. The horizontal reference is broken.',
@@ -94,7 +124,7 @@ const SYN: { els: El[]; why: string }[] = [
     els: [
       { c: 0, r: 0, w: 2, h: 2, k: 'pic' },
       { c: 2, r: 0, w: 2, h: 2, k: 'pic' },
-      { c: 0, r: 2, w: 2, h: 2, k: 'pic', flaw: { width: '108%' } },
+      { c: 0, r: 2, w: 2, h: 2, k: 'pic', flaw: 1 },
       { c: 2, r: 2, w: 2, h: 2, k: 'pic' },
       { c: 0, r: 4, w: 2, h: 2, k: 'text' },
       { c: 2, r: 4, w: 2, h: 2, k: 'text' },
@@ -105,7 +135,7 @@ const SYN: { els: El[]; why: string }[] = [
     els: [
       { c: 0, r: 0, w: 2, h: 1, k: 'head' },
       { c: 0, r: 1, w: 2, h: 1, k: 'text' },
-      { c: 0, r: 2, w: 2, h: 1, k: 'head', flaw: { fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: '6.4cqw', fontWeight: 400 } },
+      { c: 0, r: 2, w: 2, h: 1, k: 'head', flaw: 2 },
       { c: 0, r: 3, w: 2, h: 1, k: 'text' },
       { c: 2, r: 0, w: 2, h: 1, k: 'head' },
       { c: 2, r: 1, w: 2, h: 3, k: 'text' },
@@ -116,19 +146,24 @@ const SYN: { els: El[]; why: string }[] = [
 ];
 
 export function Syntactics() {
-  const { finish, done } = useStage();
+  const { finish, done, d } = useStage();
   const [i, setI] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
   const right = useRef(0);
+  const missed = useRef<Miss[]>([]);
   const round = SYN[i];
   const last = i === SYN.length - 1;
+  const isFlaw = (e: El) => e.flaw !== undefined;
   const choose = (k: number) => {
     if (pick !== null) return;
     setPick(k);
-    if (round.els[k].flaw) right.current++;
+    const ok = isFlaw(round.els[k]);
+    buzz(ok ? 12 : [30, 40, 30]);
+    if (ok) right.current++;
+    else missed.current.push({ text: round.why });
   };
   const next = () => {
-    if (last) return finish(Math.round((100 * right.current) / SYN.length));
+    if (last) return finish(Math.round((100 * right.current) / SYN.length), undefined, missed.current);
     setI(i + 1);
     setPick(null);
   };
@@ -138,9 +173,9 @@ export function Syntactics() {
       count={`${i + 1} / ${SYN.length}`}
       foot={
         pick === null ? (
-          <p className="s hint">Look at how the parts relate, not at the parts.</p>
+          <p className="m hint">Look at how the parts relate, not at the parts.</p>
         ) : (
-          <Why text={(round.els[pick].flaw ? 'Yes. ' : 'No. ') + round.why}>
+          <Why text={(isFlaw(round.els[pick]) ? 'Yes. ' : 'No. ') + round.why} tone={isFlaw(round.els[pick]) ? undefined : 'no'}>
             <Btn onClick={next}>{last ? 'Finish' : 'Next'}</Btn>
           </Why>
         )
@@ -152,7 +187,7 @@ export function Syntactics() {
             key={k}
             disabled={pick !== null || done}
             onClick={() => choose(k)}
-            className={`syn-el ${pick !== null && e.flaw ? 'right' : pick === k ? 'wrong' : ''}`}
+            className={`syn-el ${pick !== null && isFlaw(e) ? 'right' : pick === k ? 'wrong' : ''}`}
             style={{
               left: `${6 + e.c * 22.5}%`,
               top: `${5 + e.r * 15.2}%`,
@@ -160,7 +195,7 @@ export function Syntactics() {
               height: `${e.h * 15.2 - 2}%`,
             }}
           >
-            <span className={`syn-${e.k}`} style={e.flaw}>
+            <span className={`syn-${e.k}`} style={isFlaw(e) ? FLAWS[e.flaw!][d] : undefined}>
               {e.k === 'head' ? 'Heading' : null}
             </span>
           </button>
@@ -177,13 +212,13 @@ const TRAINS = [
   ['08.44', 'Roma', 6], ['08.52', 'Torino', 13], ['09.03', 'Venezia', 1], ['09.10', 'Verona', 8],
 ] as const;
 const MESS: CSSProperties[] = [
-  { fontFamily: 'var(--serif)', fontStyle: 'italic', textAlign: 'right', fontSize: '5.4cqw', background: '#ffd400' },
+  { fontFamily: 'var(--display)', fontStyle: 'italic', textAlign: 'right', fontSize: '5.4cqw', background: '#ffd400' },
   { textTransform: 'uppercase', letterSpacing: '.3em', fontSize: '3cqw', textAlign: 'center' },
   { fontWeight: 700, fontSize: '6.6cqw', color: '#fff', background: '#0057b8', transform: 'rotate(-2deg)' },
-  { fontFamily: 'var(--serif)', fontSize: '3.6cqw', textAlign: 'center', textDecoration: 'underline' },
+  { fontFamily: 'var(--display)', fontSize: '3.6cqw', textAlign: 'center', textDecoration: 'underline' },
   { fontWeight: 700, fontSize: '4.4cqw', color: 'var(--red)', textAlign: 'right', transform: 'scaleX(.8)' },
   { textTransform: 'uppercase', fontSize: '3.4cqw', background: '#000', color: '#fff', textAlign: 'center' },
-  { fontFamily: 'var(--serif)', fontStyle: 'italic', fontSize: '4.8cqw', transform: 'rotate(1.5deg)' },
+  { fontFamily: 'var(--display)', fontStyle: 'italic', fontSize: '4.8cqw', transform: 'rotate(1.5deg)' },
   { fontWeight: 700, fontSize: '3.8cqw', letterSpacing: '.12em', textAlign: 'right', background: 'var(--red)', color: '#fff' },
 ];
 const PHRASE = [
@@ -198,7 +233,7 @@ const PHRASE = [
 ];
 
 export function Pragmatics() {
-  const { finish, done } = useStage();
+  const { finish, done, d } = useStage();
   const [targets] = useState(() => shuffle([0, 1, 2, 3, 4, 5, 6, 7]).slice(0, 2));
   const [mess] = useState(() => shuffle([0, 1, 2, 3, 4, 5, 6, 7]));
   const [step, setStep] = useState(0); // 0 ready, 1 messy, 2 ready, 3 clear
@@ -224,9 +259,15 @@ export function Pragmatics() {
     times.current[round] = (performance.now() - t0.current) / 1000;
     if (step === 1) return setStep(2);
     const [a, b] = times.current;
+    // Each wrong tap costs more as the tiers rise; Master also wants the clear board read at a glance.
+    const slow = d === 2 && b > 2.5;
     finish(
-      Math.max(0, 100 - 20 * misses.current),
+      Math.max(0, 100 - [20, 35, 50][d] * misses.current - (slow ? 30 : 0)),
       `Complicated board: ${a.toFixed(1)} s. Clear board: ${b.toFixed(1)} s.`,
+      [
+        ...(misses.current ? [{ text: `${misses.current} wrong ${misses.current === 1 ? 'tap' : 'taps'}. On the clear board the platform sits in its own column; read across from the destination.` }] : []),
+        ...(slow ? [{ text: 'At Master the clear board should take under 2.5 seconds: find the destination column, then read across.' }] : []),
+      ],
     );
   };
 
@@ -237,7 +278,7 @@ export function Pragmatics() {
       count={`${round + 1} / 2`}
       foot={
         running ? (
-          <p className="s hint">The clock is running.</p>
+          <p className="m hint">The clock is running.</p>
         ) : (
           <Why
             text={
@@ -293,6 +334,10 @@ export function Pragmatics() {
 /* ---------- 04 Discipline: no snap, only the eye ---------- */
 
 export function Discipline() {
+  const { d } = useStage();
+  // Smaller starting errors and a tighter tolerance at each tier.
+  const off = [1, 0.55, 0.3][d];
+  const [full, zero] = [[2.5, 14], [1.5, 9], [1, 5]][d];
   const targets: Record<string, Pos> = {
     a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, c: { x: 2, y: 1 }, d: { x: 0, y: 2 },
   };
@@ -305,10 +350,10 @@ export function Discipline() {
       instruction="Nothing here is quite in place. Set each block exactly into the module beneath it."
       hint="There is no snap. Your eye is the only tool."
       pieces={[
-        { id: 'a', w: 1, h: 1, label: 'Text', node: <span className="tx" />, start: { x: 0.09, y: 0.13 } },
-        { id: 'b', w: 2, h: 1, label: 'Picture', node: <span className="px" />, start: { x: 0.88, y: -0.08 } },
-        { id: 'c', w: 1, h: 1, label: 'Text', node: <span className="tx" />, start: { x: 2.07, y: 1.11 } },
-        { id: 'd', w: 2, h: 1, label: 'Picture', node: <span className="px" />, start: { x: -0.1, y: 1.9 } },
+        { id: 'a', w: 1, h: 1, label: 'Text', node: <span className="tx" />, start: { x: 0.09 * off, y: 0.13 * off } },
+        { id: 'b', w: 2, h: 1, label: 'Picture', node: <span className="px" />, start: { x: 1 - 0.12 * off, y: -0.08 * off } },
+        { id: 'c', w: 1, h: 1, label: 'Text', node: <span className="tx" />, start: { x: 2 + 0.07 * off, y: 1 + 0.11 * off } },
+        { id: 'd', w: 2, h: 1, label: 'Picture', node: <span className="px" />, start: { x: -0.1 * off, y: 2 - 0.1 * off } },
       ]}
       solution={targets}
       judge={(pos, unit) => {
@@ -317,11 +362,11 @@ export function Discipline() {
           return Math.hypot(p.x - targets[id].x, p.y - targets[id].y) * unit;
         });
         const mean = errs.reduce((a, b) => a + b, 0) / errs.length;
-        const score = errs.map((e) => Math.max(0, Math.min(1, 1 - (e - 1.5) / 8.5)));
+        const score = errs.map((e) => Math.max(0, Math.min(1, 1 - (e - full) / (zero - full))));
         return {
           score: Math.round((100 * score.reduce((a, b) => a + b, 0)) / score.length),
           note: `Mean error ${mean.toFixed(1)} px.`,
-          wrong: Object.keys(targets).filter((_, k) => errs[k] > 4),
+          wrong: Object.keys(targets).filter((_, k) => errs[k] > full * 2),
         };
       }}
     />
@@ -672,7 +717,7 @@ export function Equity() {
                   <span
                     className="eq-name"
                     style={{
-                      fontFamily: modern ? 'var(--sans)' : 'var(--serif)',
+                      fontFamily: modern ? 'var(--sans)' : 'var(--display)',
                       fontStyle: modern ? 'italic' : 'normal',
                       textTransform: modern ? 'lowercase' : 'uppercase',
                       fontSize: `${9 - m * 2}cqw`,

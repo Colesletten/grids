@@ -6,9 +6,22 @@ An interactive study companion to *The Vignelli Canon* by Massimo Vignelli. It h
 2. **Practice**: a hands-on exercise. You strip a poster of decoration, set a letterhead on its grid, fold an A4 into a square, weight the rules of a form, sequence the spreads of a book, and so on.
 3. **Proof**: your precision score next to the canonical answer and why it is right.
 
-A plate counts as mastered at 80 or above. **Review five** serves the five plates that are weakest or longest unseen. **Your Canon** sets your record as a poster. Press `G`, or tap **Grid**, to show the twelve-column grid the whole interface is built on.
+Each plate is played in three tiers, **Study → Practice → Master**, and the canon grows stricter with each:
 
-The interface follows the book's own rules: one grid, two typefaces (a grotesque for labels, Bodoni for text), two sizes per screen, flush left, type hanging from rules, and black, white and red, with red used only to signal.
+- **Tolerances tighten.** Slider exercises accept less error at each tier.
+- **Hints disappear.** Snap previews, helper lines, captions and numeric readouts go away.
+- **Time pressure arrives.** Sorting and choosing exercises gain a clock.
+- **Distractors get subtler.** The flaw to spot shrinks and the decoration to remove gets quieter.
+
+Scoring 80 clears a tier; falling short drops you back one. A plate is mastered once Master is cleared. After every attempt, **To review** lists each miss with its correction.
+
+**Review five** serves the plates furthest from mastery or longest unseen. **Your Canon** sets your record as a poster. Press `G`, or tap **Grid** on the contents page, to show the twelve-column grid the interface is built on.
+
+The interface follows the book's own rules: one grid, two typefaces (a grotesque for labels, Libre Baskerville for reading, with Bodoni kept for display), two sizes per screen, flush left, type hanging from rules, and black, white and red. Red always means *your mark*; black is the canon.
+
+## Saving
+
+Progress saves automatically in the browser, including partway through a plate, and the workbook reopens where you left off. To move a record to another device or browser, use **Your Canon → Export record**, then **Import** on the other device.
 
 ## Devices
 
